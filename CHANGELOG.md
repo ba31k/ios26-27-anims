@@ -1,5 +1,11 @@
 # История изменений
 
+## 1.5.6
+
+- slow motion (Advanced) no longer slows the system while the tweak is switched off or Reduce Motion is on
+- lighter view search during open and close
+- tested on iphone 14 pro max ios 16.2
+
 ## Reborn 1.0.0 Beta 2.2
 
 - fixed icons turning round for a moment when closing apps

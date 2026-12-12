@@ -284,11 +284,16 @@ static void CG27EnsureIOS27Settings(id modifier);
 
 static NSString *const kCG27GrabberHideKey = @"iOS2627AnimsGrabberHide";
 
+static void CG27CollectViewsOfClass(UIView *v, Class cls, int depth, NSHashTable<UIView *> *out) {
+    if (depth > 14) return;
+    if ([v isKindOfClass:cls]) { [out addObject:v]; return; }
+    for (UIView *sub in v.subviews) CG27CollectViewsOfClass(sub, cls, depth + 1, out);
+}
+
+// The class is looked up once per search, not at every view: this runs on each frame of an open or close.
 static void CG27CollectViews(UIView *v, NSString *className, int depth, NSHashTable<UIView *> *out) {
     Class cls = NSClassFromString(className);
-    if (!cls || depth > 14) return;
-    if ([v isKindOfClass:cls]) { [out addObject:v]; return; }
-    for (UIView *sub in v.subviews) CG27CollectViews(sub, className, depth + 1, out);
+    if (cls) CG27CollectViewsOfClass(v, cls, depth, out);
 }
 
 static void CG27HideGrabbers(NSHashTable<UIView *> *grabbers) {
@@ -1545,6 +1550,12 @@ static id CG27AnimationSettings(void) {
 
 static NSString *const kCG27PrefsChanged = @"com.bazik1337.ios2627anims/changed";
 
+// Slow motion (Advanced) slows every animation in SpringBoard. It belongs to the tweak: switched off, or with Reduce
+// Motion on (the tweak's animations are off then), the system keeps its own speed.
+static double CG27GlobalSlowPref(void) {
+    return CG27BoolPref(CFSTR("Enabled"), NO) ? CG27DoublePref(CFSTR("GlobalSlow"), 1.0, 1.0, 10.0) : 1.0;
+}
+
 static void CG27PrefsChanged(__unused CFNotificationCenterRef center, __unused void *observer, __unused CFStringRef name,
                              __unused const void *object, __unused CFDictionaryRef info) {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -1553,7 +1564,7 @@ static void CG27PrefsChanged(__unused CFNotificationCenterRef center, __unused v
         os_unfair_lock_lock(&gCG27PrefsLock);
         gCG27PrefsLoaded = -1;
         os_unfair_lock_unlock(&gCG27PrefsLock);
-        gCG27GlobalSlow = CG27DoublePref(CFSTR("GlobalSlow"), 1.0, 1.0, 10.0);
+        gCG27GlobalSlow = CG27GlobalSlowPref();
         NSMutableSet *all = [NSMutableSet setWithArray:gCG27AppliedSettings.allObjects ?: @[]];
         id animation = CG27AnimationSettings();
         if (animation) [all addObject:animation];
@@ -1569,7 +1580,7 @@ static void CG27PrefsChanged(__unused CFNotificationCenterRef center, __unused v
 %hookf(float, UIAnimationDragCoefficient) {
     float drag = %orig;
     double k = gCG27GlobalSlow;
-    return k > 1.001 ? (float)(drag * k) : drag;
+    return k > 1.001 && !UIAccessibilityIsReduceMotionEnabled() ? (float)(drag * k) : drag;
 }
 
 static void CG27InstallHooks(void) {
@@ -1577,7 +1588,7 @@ static void CG27InstallHooks(void) {
     %init;
     CG27StartupTrace("feature hooks installed");
     gCG27RuntimeReady = YES;
-    gCG27GlobalSlow = CG27DoublePref(CFSTR("GlobalSlow"), 1.0, 1.0, 10.0);
+    gCG27GlobalSlow = CG27GlobalSlowPref();
     CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, CG27PrefsChanged,
                                     (__bridge CFStringRef)kCG27PrefsChanged, NULL,
                                     CFNotificationSuspensionBehaviorDeliverImmediately);

@@ -21,7 +21,7 @@
 
 ## Сурсы
 
-- `iOS27Animations` 1.5.5
+- `iOS27Animations` 1.5.6
 - `iOS27AnimationsReborn` 1.0.0 Beta 2.2
 
 ```sh
